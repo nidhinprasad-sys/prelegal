@@ -14,9 +14,8 @@ const sourceSerif = Source_Serif_4({
 });
 
 export const metadata: Metadata = {
-  title: "Mutual NDA creator | Prelegal",
-  description:
-    "Fill in a short form and download a completed mutual non-disclosure agreement as a PDF.",
+  title: "Prelegal",
+  description: "Draft legal agreements from standard templates and download them as PDFs.",
 };
 
 export default function RootLayout({

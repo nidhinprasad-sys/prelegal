@@ -1,0 +1,24 @@
+[project]
+name = "prelegal-backend"
+version = "0.1.0"
+description = "Prelegal API and host for the statically exported frontend"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28",
+    "pytest>=8.3",
+]
+
+[tool.uv]
+# The backend is run as an application, not installed as a library, so uv only
+# needs to resolve dependencies into the environment.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

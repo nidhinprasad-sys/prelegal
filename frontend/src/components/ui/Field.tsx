@@ -59,7 +59,7 @@ export function TextField({
   placeholder,
   onChange,
   type = "text",
-}: BaseFieldProps & { type?: "text" | "date" | "number" }) {
+}: BaseFieldProps & { type?: "text" | "email" | "password" | "date" | "number" }) {
   const controlId = useId();
   const errorId = `${controlId}-error`;
 
