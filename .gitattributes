@@ -1,0 +1,6 @@
+# Shell scripts must keep LF endings, or they fail with `bad interpreter: ^M`
+# when a Windows checkout is run through WSL, Git Bash, or Docker.
+*.sh text eol=lf
+
+# PowerShell is happy either way, but keep it native to Windows.
+*.ps1 text eol=crlf
