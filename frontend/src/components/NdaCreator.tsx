@@ -1,11 +1,20 @@
 "use client";
 
-/** The signed-in workspace: the Mutual NDA form, its live preview, and the PDF download. */
+/**
+ * The signed-in workspace.
+ *
+ * Three panes over one piece of state: the assistant collects answers by
+ * conversation, the form lets the user correct any of them by hand, and the
+ * preview renders whatever they agree on. Both inputs write the same
+ * `NdaFormData`, and `validate()` alone decides when a PDF can be produced.
+ */
 
 import { useMemo, useState } from "react";
 
+import { ChatPanel } from "@/components/ChatPanel";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { NdaForm } from "@/components/NdaForm";
+import { applyUpdates, type FieldUpdates } from "@/lib/nda/chat";
 import { buildNdaDocument } from "@/lib/nda/document";
 import { toFilename } from "@/lib/nda/format";
 import { EMPTY_FORM, validate, type NdaFormData } from "@/lib/nda/schema";
@@ -25,6 +34,14 @@ export function NdaCreator({ session, onSignOut }: NdaCreatorProps) {
   const blocks = useMemo(() => buildNdaDocument(data), [data]);
   const errors = useMemo(() => validate(data), [data]);
   const errorCount = Object.keys(errors).length;
+
+  /**
+   * Merges against the latest form rather than a captured one: a turn takes a
+   * moment, and anything the user typed by hand while waiting must survive it.
+   */
+  function handleChatUpdates(updates: FieldUpdates) {
+    setData((current) => applyUpdates(current, updates));
+  }
 
   async function handleDownload() {
     if (errorCount > 0) {
@@ -50,7 +67,7 @@ export function NdaCreator({ session, onSignOut }: NdaCreatorProps) {
             <p className="text-sm font-semibold tracking-tight text-brand-navy dark:text-zinc-100">
               Prelegal
             </p>
-            <h1 className="text-xs text-brand-gray">Mutual NDA creator</h1>
+            <h1 className="text-xs text-brand-gray">Mutual NDA</h1>
           </div>
 
           <div className="flex items-center gap-4">
@@ -76,8 +93,26 @@ export function NdaCreator({ session, onSignOut }: NdaCreatorProps) {
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-[100rem] flex-1 gap-10 px-6 py-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      {/*
+        At xl the three panes sit side by side. Below that the preview drops
+        under the two input panes, which is the right priority on a narrow
+        screen: you are still answering questions, not reading the result.
+      */}
+      <main className="mx-auto grid w-full max-w-[100rem] flex-1 gap-8 px-6 py-10 lg:grid-cols-2 xl:grid-cols-[minmax(0,24rem)_minmax(0,22rem)_minmax(0,1fr)]">
+        {/* An explicit height, not a max: the panel's own `h-full` needs
+            something to resolve against before it can fill the column. */}
+        <section className="xl:sticky xl:top-24 xl:h-[calc(100vh-8rem)]">
+          <ChatPanel data={data} onUpdates={handleChatUpdates} />
+        </section>
+
         <section className="flex flex-col gap-6">
+          <div>
+            <h2 className="text-sm font-semibold text-brand-navy dark:text-zinc-100">Details</h2>
+            <p className="text-xs text-brand-gray">
+              Filled in as you chat. Edit anything here to override it.
+            </p>
+          </div>
+
           {showErrors && errorCount > 0 && (
             <p
               role="alert"
@@ -97,7 +132,7 @@ export function NdaCreator({ session, onSignOut }: NdaCreatorProps) {
           </p>
         </section>
 
-        <section className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto">
+        <section className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-24 xl:max-h-[calc(100vh-8rem)] xl:overflow-y-auto">
           <DocumentPreview blocks={blocks} />
         </section>
       </main>
