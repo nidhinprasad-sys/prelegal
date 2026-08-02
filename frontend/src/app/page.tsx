@@ -1,7 +1,7 @@
 "use client";
 
 import { LoginScreen } from "@/components/auth/LoginScreen";
-import { NdaCreator } from "@/components/NdaCreator";
+import { DocumentCreator } from "@/components/DocumentCreator";
 import { signIn, signOut, useSession } from "@/lib/session";
 
 export default function Home() {
@@ -13,7 +13,7 @@ export default function Home() {
   }
 
   return session ? (
-    <NdaCreator session={session} onSignOut={signOut} />
+    <DocumentCreator session={session} onSignOut={signOut} />
   ) : (
     <LoginScreen onSignIn={signIn} />
   );

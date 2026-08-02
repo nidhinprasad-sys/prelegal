@@ -1,11 +1,11 @@
 "use client";
 
-/** The drafting conversation: the assistant asks, the user answers, the form fills in. */
+/** The drafting conversation: the assistant works out what you need, then fills it in. */
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ChatError, postChat, type ChatMessage, type FieldUpdates } from "@/lib/nda/chat";
-import { type NdaFormData } from "@/lib/nda/schema";
+import { ApiError, postChat, type ChatMessage } from "@/lib/documents/api";
+import { type Answers } from "@/lib/documents/types";
 
 /**
  * Shown before the first turn so the panel opens with something to answer.
@@ -13,9 +13,8 @@ import { type NdaFormData } from "@/lib/nda/schema";
  * on anything the model knows.
  */
 const OPENING_MESSAGE =
-  "Hi — I'll help you draft a Mutual NDA. Tell me about the two companies signing it and " +
-  "why they're sharing information, and I'll fill in the document as we go. " +
-  "Who's the first party?";
+  "Hi — I'll help you draft a legal agreement. Tell me what you're trying to do and I'll " +
+  "work out which document fits, then fill it in as we talk. What's the situation?";
 
 /** Matches `MAX_MESSAGE_LENGTH` on the API, so an overlong paste is trimmed rather than rejected. */
 const MAX_MESSAGE_LENGTH = 4000;
@@ -31,18 +30,18 @@ const BUBBLE_CLASS: Record<DisplayMessage["role"], string> = {
 };
 
 interface ChatPanelProps {
-  /** Read at send time and sent up so the assistant knows what it already has. */
-  data: NdaFormData;
+  /** Read at send time so the assistant knows what it already has. */
+  documentType: string;
+  answers: Answers;
   /**
-   * Reports what a turn learned. Deliberately not a whole new `NdaFormData`: a
-   * turn is in flight across an await, and the caller must merge into the
-   * form as it stands when the reply lands, not as it stood when the user hit
-   * send — otherwise a field edited by hand in the meantime is overwritten.
+   * Reports what a turn established. Deliberately not a whole new state: a turn
+   * is in flight across an await, and the caller must merge into the document as
+   * it stands when the reply lands, not as it stood when the user hit send.
    */
-  onUpdates: (updates: FieldUpdates) => void;
+  onTurn: (documentType: string, updates: Answers) => void;
 }
 
-export function ChatPanel({ data, onUpdates }: ChatPanelProps) {
+export function ChatPanel({ documentType, answers, onTurn }: ChatPanelProps) {
   const [messages, setMessages] = useState<DisplayMessage[]>([
     { role: "assistant", content: OPENING_MESSAGE },
   ]);
@@ -70,13 +69,13 @@ export function ChatPanel({ data, onUpdates }: ChatPanelProps) {
       // Errors are shown to the user but are not part of what the model has said,
       // so they are stripped before the transcript goes back up.
       const history = sent.filter((message): message is ChatMessage => message.role !== "error");
-      const turn = await postChat(history, data);
+      const turn = await postChat(history, documentType, answers);
 
-      onUpdates(turn.updates);
+      onTurn(turn.documentType, turn.updates);
       setMessages([...sent, { role: "assistant", content: turn.reply }]);
     } catch (error) {
       const content =
-        error instanceof ChatError ? error.message : "Something went wrong. Please try again.";
+        error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
       setMessages([...sent, { role: "error", content }]);
     } finally {
       setIsSending(false);
@@ -87,7 +86,9 @@ export function ChatPanel({ data, onUpdates }: ChatPanelProps) {
     <div className="flex h-full min-h-[32rem] flex-col overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/40">
       <div className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <h2 className="text-sm font-semibold text-brand-navy dark:text-zinc-100">Draft with AI</h2>
-        <p className="text-xs text-brand-gray">Answer in your own words — the form fills itself in.</p>
+        <p className="text-xs text-brand-gray">
+          Describe your situation — the assistant picks the document and fills it in.
+        </p>
       </div>
 
       <div
@@ -111,9 +112,7 @@ export function ChatPanel({ data, onUpdates }: ChatPanelProps) {
           </div>
         ))}
 
-        {isSending && (
-          <p className="self-start px-1 text-xs text-brand-gray">Thinking…</p>
-        )}
+        {isSending && <p className="self-start px-1 text-xs text-brand-gray">Thinking…</p>}
       </div>
 
       <form
@@ -132,7 +131,7 @@ export function ChatPanel({ data, onUpdates }: ChatPanelProps) {
           value={input}
           maxLength={MAX_MESSAGE_LENGTH}
           disabled={isSending}
-          placeholder="Acme Holdings, Inc., a Delaware corporation…"
+          placeholder="We're about to share roadmaps with a potential partner…"
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
             // Enter sends, Shift+Enter breaks the line — the convention every

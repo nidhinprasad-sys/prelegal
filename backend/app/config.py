@@ -22,6 +22,8 @@ class Settings:
 
     database_path: Path
     static_dir: Path
+    templates_dir: Path
+    catalog_path: Path
     # Absent in a checkout with no .env; the chat endpoint reports that as a 503
     # rather than letting the app fail to start.
     openrouter_api_key: str | None
@@ -43,6 +45,10 @@ def get_settings() -> Settings:
         database_path=_path_from_env("PRELEGAL_DB_PATH", BACKEND_DIR / "data" / "prelegal.db"),
         # `next build` with `output: "export"` writes the static site here.
         static_dir=_path_from_env("PRELEGAL_STATIC_DIR", PROJECT_ROOT / "frontend" / "out"),
+        # The Common Paper templates and the catalogue describing them. Both are
+        # read-only inputs copied into the image alongside the code.
+        templates_dir=_path_from_env("PRELEGAL_TEMPLATES_DIR", PROJECT_ROOT / "templates"),
+        catalog_path=_path_from_env("PRELEGAL_CATALOG_PATH", PROJECT_ROOT / "catalog.json"),
         openrouter_api_key=os.getenv("OPENROUTER_API_KEY") or None,
         llm_model=os.getenv("PRELEGAL_LLM_MODEL") or DEFAULT_LLM_MODEL,
         llm_provider=os.getenv("PRELEGAL_LLM_PROVIDER") or DEFAULT_LLM_PROVIDER,
