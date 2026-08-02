@@ -8,11 +8,18 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, get_settings
+from app.config import PROJECT_ROOT, Settings, get_settings
+from app.documents import registry
+from app.documents.registry import Document
 from app.main import create_app
-from app.nda import fields
 
 TEST_API_KEY = "test-openrouter-key"
+
+#: Tests run against the real templates. They are fixed inputs that ship with the
+#: product, and parsing a hand-written stand-in would only prove the parser
+#: handles the stand-in.
+TEMPLATES_DIR = PROJECT_ROOT / "templates"
+CATALOG_PATH = PROJECT_ROOT / "catalog.json"
 
 
 @pytest.fixture
@@ -29,6 +36,8 @@ def static_dir(tmp_path: Path) -> Path:
 def settings(tmp_path: Path, static_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
     monkeypatch.setenv("PRELEGAL_DB_PATH", str(tmp_path / "data" / "prelegal.db"))
     monkeypatch.setenv("PRELEGAL_STATIC_DIR", str(static_dir))
+    monkeypatch.setenv("PRELEGAL_TEMPLATES_DIR", str(TEMPLATES_DIR))
+    monkeypatch.setenv("PRELEGAL_CATALOG_PATH", str(CATALOG_PATH))
     monkeypatch.setenv("OPENROUTER_API_KEY", TEST_API_KEY)
 
     get_settings.cache_clear()
@@ -112,11 +121,25 @@ def stub_llm(monkeypatch: pytest.MonkeyPatch) -> StubLlm:
     # Patched where it is used, not where it is defined: `conversation` imported
     # the name at module load, so rebinding `app.llm.complete_json` alone would
     # leave the real function in place.
-    monkeypatch.setattr("app.nda.conversation.complete_json", stub)
+    monkeypatch.setattr("app.documents.conversation.complete_json", stub)
     return stub
 
 
 @pytest.fixture
-def complete_answers() -> dict[str, str]:
-    """Every required field answered, for tests about the finished state."""
-    return {field.name: "corporation" if field.choices else "something" for field in fields.FIELDS}
+def documents() -> tuple[Document, ...]:
+    """Every catalogued document, parsed from the real templates."""
+    return registry.load_registry(TEMPLATES_DIR, CATALOG_PATH)
+
+
+@pytest.fixture
+def nda(documents: tuple[Document, ...]) -> Document:
+    """A small document with a mix of required fields, used as the worked example."""
+    document = registry.find(documents, "mutual-nda")
+    assert document is not None
+    return document
+
+
+@pytest.fixture
+def complete_answers(nda: Document) -> dict[str, str]:
+    """Every required field of the NDA answered, for tests about the finished state."""
+    return {field.name: "something" for field in nda.required_fields}

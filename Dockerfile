@@ -26,6 +26,8 @@ WORKDIR /app
 
 ENV PRELEGAL_STATIC_DIR=/app/static \
     PRELEGAL_DB_PATH=/app/data/prelegal.db \
+    PRELEGAL_TEMPLATES_DIR=/app/templates \
+    PRELEGAL_CATALOG_PATH=/app/catalog.json \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1
@@ -34,6 +36,10 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 
 COPY backend/app ./app
+# The agreement templates and the catalogue describing them are read at startup,
+# so they are inputs to the app rather than documentation.
+COPY templates ./templates
+COPY catalog.json ./catalog.json
 COPY --from=frontend /build/out ./static
 
 EXPOSE 8000

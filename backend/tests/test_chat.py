@@ -4,43 +4,60 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import StubLlm
 
-ONE_MESSAGE = [{"role": "user", "content": "The first party is Acme Holdings, Inc."}]
+ONE_MESSAGE = [{"role": "user", "content": "We need to share roadmaps with a potential partner."}]
 
 
-def test_a_turn_returns_the_reply_and_the_fields_it_learned(
+def post(client: TestClient, **body: object):
+    return client.post("/api/chat", json={"messages": ONE_MESSAGE, **body})
+
+
+def test_a_turn_returns_the_reply_the_document_and_the_fields(
     client: TestClient, stub_llm: StubLlm
 ) -> None:
-    stub_llm.respond({"reply": "Thanks. Where is Acme based?", "party_a_name": "Acme Holdings, Inc."})
+    stub_llm.respond(
+        {
+            "reply": "Delaware it is.",
+            "document_type": "mutual-nda",
+            "Governing Law": "the State of Delaware",
+        }
+    )
 
-    response = client.post("/api/chat", json={"messages": ONE_MESSAGE, "answers": {}})
+    response = post(client, document_type="mutual-nda")
 
     assert response.status_code == 200
     assert response.json() == {
-        "reply": "Thanks. Where is Acme based?",
-        "updates": {"party_a_name": "Acme Holdings, Inc."},
+        "reply": "Delaware it is.",
+        "document_type": "mutual-nda",
+        "updates": {"Governing Law": "the State of Delaware"},
     }
 
 
-def test_answers_already_collected_are_passed_to_the_model(
+def test_the_assistant_can_choose_a_document_from_a_blank_start(
     client: TestClient, stub_llm: StubLlm
 ) -> None:
-    stub_llm.respond({"reply": "Noted."})
+    stub_llm.respond({"reply": "A mutual NDA fits.", "document_type": "mutual-nda"})
 
-    client.post(
-        "/api/chat",
-        json={"messages": ONE_MESSAGE, "answers": {"purpose": "a joint venture"}},
-    )
+    response = post(client)
+
+    assert response.json()["document_type"] == "mutual-nda"
+
+
+def test_answers_already_collected_reach_the_model(client: TestClient, stub_llm: StubLlm) -> None:
+    stub_llm.respond({"reply": "Noted.", "document_type": "mutual-nda"})
+
+    post(client, document_type="mutual-nda", answers={"Governing Law": "Delaware"})
 
     system_prompt = stub_llm.calls[0]["messages"][0]["content"]
-    assert "purpose: a joint venture" in system_prompt
+    assert "Governing Law: Delaware" in system_prompt
 
 
-def test_answers_may_be_omitted_entirely(client: TestClient, stub_llm: StubLlm) -> None:
-    stub_llm.respond({"reply": "Hello."})
+def test_the_document_and_answers_may_be_omitted(client: TestClient, stub_llm: StubLlm) -> None:
+    stub_llm.respond({"reply": "What are you trying to do?", "document_type": None})
 
-    response = client.post("/api/chat", json={"messages": ONE_MESSAGE})
+    response = post(client)
 
     assert response.status_code == 200
+    assert response.json()["document_type"] == ""
 
 
 def test_a_missing_api_key_is_reported_as_unavailable_not_a_crash(
@@ -55,7 +72,7 @@ def test_a_missing_api_key_is_reported_as_unavailable_not_a_crash(
 def test_an_upstream_failure_becomes_a_bad_gateway(client: TestClient, stub_llm: StubLlm) -> None:
     stub_llm.fail("The model could not be reached: connection reset")
 
-    response = client.post("/api/chat", json={"messages": ONE_MESSAGE})
+    response = post(client)
 
     assert response.status_code == 502
     assert "could not be reached" in response.json()["detail"]
@@ -66,15 +83,11 @@ def test_a_response_that_is_not_json_becomes_a_bad_gateway(
 ) -> None:
     stub_llm.respond_with_text("I'd rather write prose.")
 
-    response = client.post("/api/chat", json={"messages": ONE_MESSAGE})
-
-    assert response.status_code == 502
+    assert post(client).status_code == 502
 
 
 def test_an_empty_transcript_is_rejected(client: TestClient) -> None:
-    response = client.post("/api/chat", json={"messages": []})
-
-    assert response.status_code == 422
+    assert client.post("/api/chat", json={"messages": []}).status_code == 422
 
 
 def test_an_unknown_role_is_rejected(client: TestClient) -> None:
@@ -87,9 +100,6 @@ def test_an_unknown_role_is_rejected(client: TestClient) -> None:
 
 
 def test_an_overlong_message_is_rejected(client: TestClient) -> None:
-    response = client.post(
-        "/api/chat",
-        json={"messages": [{"role": "user", "content": "x" * 4001}]},
-    )
+    response = client.post("/api/chat", json={"messages": [{"role": "user", "content": "x" * 4001}]})
 
     assert response.status_code == 422

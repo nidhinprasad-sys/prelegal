@@ -7,12 +7,15 @@
 
 import { Fragment } from "react";
 
-import { type Block } from "@/lib/nda/types";
+import { type Block } from "@/lib/documents/types";
 
 /** Global, so `split` keeps the bracketed markers as their own array entries. */
 const PLACEHOLDER_SPLIT = /(\[[^\]]+\])/g;
 /** Separate and non-global: a `/g` regex carries `lastIndex` between `test` calls. */
 const IS_PLACEHOLDER = /^\[[^\]]+\]$/;
+
+/** Indent per nesting level, matching the PDF writer's stepping. */
+const LEVEL_INDENT_REM = 1.25;
 
 /** Highlights `[Unfilled Field]` markers so gaps are obvious at a glance. */
 function withPlaceholders(text: string) {
@@ -47,12 +50,12 @@ function SignatureColumn({ entityName }: { entityName: string }) {
   );
 }
 
-export function DocumentPreview({ blocks }: { blocks: Block[] }) {
+export function DocumentPreview({ blocks, label }: { blocks: Block[]; label: string }) {
   return (
     <article
       // The sheet stays light in dark mode: it represents printed paper.
       className="mx-auto w-full max-w-[52rem] bg-white px-[8%] py-[7%] font-serif text-[0.9375rem] leading-7 text-zinc-900 shadow-lg ring-1 ring-zinc-200"
-      aria-label="Mutual NDA preview"
+      aria-label={label}
     >
       {blocks.map((block, index) => {
         switch (block.kind) {
@@ -60,33 +63,58 @@ export function DocumentPreview({ blocks }: { blocks: Block[] }) {
             return (
               <h2
                 key={index}
-                className="mb-8 text-center text-xl font-semibold tracking-tight text-balance"
+                className="mb-2 text-center text-xl font-semibold tracking-tight text-balance"
               >
                 {block.text}
               </h2>
             );
 
-          case "paragraph":
+          case "subtitle":
             return (
               <p
                 key={index}
-                className={`mb-4 ${block.emphasis ? "mt-8 font-semibold" : ""}`}
+                className="mb-8 border-b border-zinc-200 pb-2 text-center text-xs font-semibold tracking-[0.2em] text-zinc-500 uppercase"
               >
+                {block.text}
+              </p>
+            );
+
+          case "paragraph":
+            return (
+              <p key={index} className={`mb-4 ${block.emphasis ? "mt-8 font-semibold" : ""}`}>
                 {withPlaceholders(block.text)}
               </p>
             );
 
+          case "fieldRow":
+            return (
+              <div key={index} className="mb-3 grid gap-1 sm:grid-cols-[13rem_minmax(0,1fr)]">
+                <dt className="font-semibold">{block.label}</dt>
+                <dd>{withPlaceholders(block.value)}</dd>
+              </div>
+            );
+
           case "clause":
             return (
-              <section key={index} className="mb-6">
-                <h3 className="mb-2 font-semibold">
-                  {block.number}. {block.heading}
-                </h3>
-                {block.body.map((paragraph, bodyIndex) => (
-                  <p key={bodyIndex} className="mb-3 last:mb-0">
-                    {withPlaceholders(paragraph)}
+              <section
+                key={index}
+                className={block.level === 0 ? "mt-6 mb-4" : "mb-3"}
+                style={{ marginLeft: `${block.level * LEVEL_INDENT_REM}rem` }}
+              >
+                {block.heading ? (
+                  <>
+                    <h3 className="mb-1 font-semibold">
+                      {block.number ? `${block.number}. ` : ""}
+                      {block.heading}
+                    </h3>
+                    {block.text && <p>{withPlaceholders(block.text)}</p>}
+                  </>
+                ) : (
+                  <p>
+                    {block.number ? `${block.number}. ` : ""}
+                    {withPlaceholders(block.text)}
                   </p>
-                ))}
+                )}
               </section>
             );
 
@@ -97,6 +125,13 @@ export function DocumentPreview({ blocks }: { blocks: Block[] }) {
                   <SignatureColumn key={partyIndex} entityName={party.entityName} />
                 ))}
               </div>
+            );
+
+          case "footnote":
+            return (
+              <p key={index} className="mt-10 border-t border-zinc-200 pt-4 text-xs text-zinc-500 italic">
+                {block.text}
+              </p>
             );
         }
       })}
