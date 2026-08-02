@@ -16,7 +16,18 @@ prelegal_start() {
   # on every start, so nothing is lost by discarding it.
   docker rm --force "$CONTAINER" >/dev/null 2>&1 || true
 
-  docker run --detach --name "$CONTAINER" --publish "${port}:8000" "$IMAGE"
+  # OPENROUTER_API_KEY reaches the container from .env rather than being baked
+  # into the image. Without it the app still runs: the AI chat reports itself as
+  # unconfigured and the form keeps working. The branch is spelled out rather
+  # than collected into an array because macOS still ships bash 3.2, where
+  # expanding an empty array under `set -u` is an error.
+  if [ -f "$root/.env" ]; then
+    docker run --detach --name "$CONTAINER" --publish "${port}:8000" \
+      --env-file "$root/.env" "$IMAGE"
+  else
+    echo "No .env found — starting without OPENROUTER_API_KEY, so the AI chat will be disabled."
+    docker run --detach --name "$CONTAINER" --publish "${port}:8000" "$IMAGE"
+  fi
 
   echo "Prelegal is starting on http://localhost:${port}"
   echo "Logs:  docker logs -f ${CONTAINER}"

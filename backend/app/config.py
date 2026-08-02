@@ -10,12 +10,23 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BACKEND_DIR.parent
 
 
+# OpenRouter model id. Cerebras serves it fast enough that the chat can wait for
+# a whole structured response rather than streaming one.
+DEFAULT_LLM_MODEL = "openrouter/openai/gpt-oss-120b"
+DEFAULT_LLM_PROVIDER = "Cerebras"
+
+
 @dataclass(frozen=True)
 class Settings:
-    """Where the app keeps its data and finds the built frontend."""
+    """Where the app keeps its data, finds the built frontend, and reaches the model."""
 
     database_path: Path
     static_dir: Path
+    # Absent in a checkout with no .env; the chat endpoint reports that as a 503
+    # rather than letting the app fail to start.
+    openrouter_api_key: str | None
+    llm_model: str
+    llm_provider: str
 
 
 def _path_from_env(name: str, default: Path) -> Path:
@@ -32,4 +43,7 @@ def get_settings() -> Settings:
         database_path=_path_from_env("PRELEGAL_DB_PATH", BACKEND_DIR / "data" / "prelegal.db"),
         # `next build` with `output: "export"` writes the static site here.
         static_dir=_path_from_env("PRELEGAL_STATIC_DIR", PROJECT_ROOT / "frontend" / "out"),
+        openrouter_api_key=os.getenv("OPENROUTER_API_KEY") or None,
+        llm_model=os.getenv("PRELEGAL_LLM_MODEL") or DEFAULT_LLM_MODEL,
+        llm_provider=os.getenv("PRELEGAL_LLM_PROVIDER") or DEFAULT_LLM_PROVIDER,
     )
